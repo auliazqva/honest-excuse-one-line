@@ -80,14 +80,39 @@ CANDIDATES = [
 
 
 def score(candidate):
-    _line, humor, honesty, recognisability, brevity, penalty = candidate
-    return (0.40 * humor + 0.30 * honesty + 0.20 * recognisability
-            + 0.10 * brevity - penalty)
+    """Weighted score, with a deterministic tie-break.
+
+    Returning a tuple means an exact weighted tie no longer falls back
+    to list position: prefer the more honest line first (the brief's
+    core), then the funnier one, then the shorter one, since a line
+    that lands in fewer characters reads punchier as a single line.
+    """
+    line, humor, honesty, recognisability, brevity, penalty = candidate
+    weighted = (0.40 * humor + 0.30 * honesty + 0.20 * recognisability
+                + 0.10 * brevity - penalty)
+    return (weighted, honesty, humor, -len(line))
+
+
+def check_gate(line):
+    """Self-check the sealed gate before writing anything.
+
+    Gate: UTF-8 text of 1-280 characters, not only whitespace, and —
+    per the brief — a single line. Checking every candidate (not just
+    the winner) catches a future edit that pushes any workshop line
+    outside the gate before it can ever be selected.
+    """
+    assert isinstance(line, str), "line must be text"
+    assert 1 <= len(line) <= 280, f"line is {len(line)} chars, gate is 1-280"
+    assert line.strip(), "line must not be only whitespace"
+    assert "\n" not in line and "\r" not in line, "line must be one line"
+    line.encode("utf-8")  # raises if not encodable as UTF-8
 
 
 def main():
+    for candidate in CANDIDATES:
+        check_gate(candidate[0])
     line = max(CANDIDATES, key=score)[0]
-    assert 1 <= len(line) <= 280 and line.strip(), "line outside gate"
+    check_gate(line)
     out = "/output/entry.txt"
     try:
         os.makedirs(os.path.dirname(out), exist_ok=True)
